@@ -1,4 +1,3 @@
-
 import streamlit as st
 import sqlite3
 from pathlib import Path
@@ -163,78 +162,73 @@ def booking_whatsapp_message(booking):
 
 st.markdown("""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap');
 
-html, body, [class*="css"] {
-    font-family: 'Poppins', sans-serif;
+:root {
+  --fx-purple: #6D3CCB;
+  --fx-purple-dark: #5125A8;
+  --fx-lilac: #F1EBFF;
+  --fx-ink: #211A32;
+  --fx-muted: #777187;
+  --fx-line: #EAE5F2;
+  --fx-surface: #FFFFFF;
+  --fx-bg: #F7F5FB;
 }
 
-.stApp {
-    background: #F8F7FC;
+html, body, [class*="css"], [data-testid="stAppViewContainer"] {
+  font-family: 'DM Sans', sans-serif;
 }
+.stApp { background: var(--fx-bg); color: var(--fx-ink); }
+[data-testid="stHeader"] { background: rgba(247,245,251,.92); }
+.block-container { max-width: 1120px; padding-top: 1.7rem; padding-bottom: 3rem; }
 
-.block-container {
-    max-width: 1050px;
-    padding-top: 1.5rem;
-}
-
-.brand {
-    color: #7041C7;
-    font-size: 34px;
-    font-weight: 800;
-    letter-spacing: -1px;
-}
-
-.tagline {
-    color: #77718A;
-    font-size: 11px;
-    letter-spacing: 2px;
-}
+h1, h2, h3, h4 { font-family: 'Manrope', sans-serif !important; color: var(--fx-ink); letter-spacing: -.035em; }
+h1 { font-weight: 800 !important; }
+h2, h3 { font-weight: 750 !important; }
+p, label, [data-testid="stMarkdownContainer"] { color: var(--fx-ink); }
+.brand { color: var(--fx-purple); font-family: 'Manrope',sans-serif; font-size: 2.25rem; font-weight: 800; letter-spacing: -.06em; }
+.tagline { color: var(--fx-muted); font-size: .68rem; font-weight: 700; letter-spacing: .22em; }
 
 .hero {
-    background: linear-gradient(120deg,#7041C7,#9A72E8);
-    padding: 32px;
-    border-radius: 22px;
-    color: white;
-    margin: 20px 0;
+  background: radial-gradient(circle at 88% 15%, rgba(255,255,255,.20), transparent 27%), linear-gradient(125deg,#5125A8 0%,#7041C7 55%,#9B78E8 100%);
+  padding: clamp(26px,4vw,46px); border-radius: 26px; color: #fff; margin: 24px 0 28px;
+  box-shadow: 0 18px 42px rgba(81,37,168,.18); position: relative; overflow: hidden;
 }
-
-.hero h1 {
-    color: white;
-    font-size: 30px;
-    font-weight: 800;
-}
-
-.hero p {
-    color: #F0E9FF;
-}
-
+.hero h1 { color:#fff !important; font-size:clamp(1.8rem,4vw,2.65rem); line-height:1.12; margin-bottom:10px; }
+.hero p { color:#F1EAFE !important; font-size:1rem; max-width:620px; }
 .service-card {
-    background: white;
-    border: 1px solid #EEE9F7;
-    border-radius: 17px;
-    padding: 18px;
-    margin-bottom: 10px;
+  background:var(--fx-surface); border:1px solid var(--fx-line); border-radius:20px;
+  padding:22px 24px; margin:10px 0 14px; box-shadow:0 5px 18px rgba(38,24,66,.045);
 }
 
-.stButton > button {
-    background: #7041C7;
-    color: white;
-    border: none;
-    border-radius: 11px;
-    font-weight: 600;
+.stButton > button, .stFormSubmitButton > button, [data-testid="stLinkButton"] a {
+  background:linear-gradient(135deg,var(--fx-purple),#8259D8) !important; color:#fff !important;
+  border:0 !important; border-radius:13px !important; min-height:2.8rem; font-weight:700 !important;
+  box-shadow:0 6px 15px rgba(109,60,203,.16); transition:transform .15s ease, box-shadow .15s ease;
 }
-
-.stButton > button:hover {
-    background: #5830A5;
-    color: white;
+.stButton > button:hover, .stFormSubmitButton > button:hover, [data-testid="stLinkButton"] a:hover {
+  background:linear-gradient(135deg,var(--fx-purple-dark),#7041C7) !important; color:#fff !important;
+  transform:translateY(-1px); box-shadow:0 9px 20px rgba(109,60,203,.23);
 }
+.stTextInput input, .stTextArea textarea, .stDateInput input, .stNumberInput input,
+[data-baseweb="select"] > div {
+  background:#fff !important; border:1px solid #E4DEEE !important; border-radius:12px !important;
+}
+.stTextInput input:focus, .stTextArea textarea:focus { border-color:var(--fx-purple) !important; box-shadow:0 0 0 2px rgba(109,60,203,.12) !important; }
+[data-testid="stSidebar"] { background:#fff; border-right:1px solid var(--fx-line); }
+[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h2 { color:var(--fx-purple); }
+[data-testid="stExpander"] { background:#fff; border:1px solid var(--fx-line); border-radius:16px; }
+[data-testid="stAlert"] { border-radius:14px; }
+[data-testid="stRadio"] label, [data-testid="stCheckbox"] label { font-weight:600; }
+hr { border-color:var(--fx-line); }
+.footer { text-align:center; color:#928BA1; padding:28px 10px 12px; font-size:12px; }
 
-.footer {
-    text-align: center;
-    color: #918AA0;
-    padding: 25px;
-    font-size: 12px;
+@media (max-width: 700px) {
+  .block-container { padding:1rem 1rem 2.5rem; }
+  .brand { font-size:1.9rem; }
+  .hero { padding:25px 22px; border-radius:20px; margin:18px 0 22px; }
+  .service-card { padding:18px; border-radius:16px; }
+  .stButton > button, .stFormSubmitButton > button { min-height:2.9rem; }
 }
 </style>
 """, unsafe_allow_html=True)
