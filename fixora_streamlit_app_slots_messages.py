@@ -53,6 +53,32 @@ def setup_database():
             )
         """)
 
+        # Phase 2 tables: add profile and review data without changing bookings.
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS professional_profiles (
+                professional_id INTEGER PRIMARY KEY,
+                experience_years INTEGER DEFAULT 0,
+                skills TEXT DEFAULT '',
+                bio TEXT DEFAULT '',
+                photo_url TEXT DEFAULT '',
+                verified INTEGER DEFAULT 0,
+                FOREIGN KEY (professional_id) REFERENCES professionals(id)
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS professional_reviews (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                professional_id INTEGER NOT NULL,
+                customer_name TEXT NOT NULL,
+                customer_phone TEXT NOT NULL,
+                rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+                review TEXT DEFAULT '',
+                verified_booking INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (professional_id) REFERENCES professionals(id)
+            )
+        """)
+
         count = conn.execute(
             "SELECT COUNT(*) FROM professionals"
         ).fetchone()[0]
@@ -627,6 +653,86 @@ def my_bookings():
         </div>
         """, unsafe_allow_html=True)
 
+# ---------------- PROFESSIONAL PROFILES & RATINGS ----------------
+
+def professionals_page():
+    st.subheader("⭐ Professional profiles")
+    st.caption("Explore Fixora professionals, their experience, skills and customer ratings.")
+    category = st.selectbox("Choose a service category", ["All", "Plumbing", "Electrician"], key="profile_category_filter")
+
+    with get_db() as conn:
+        query = """SELECT p.id, p.name, p.category,
+            COALESCE(pr.experience_years, 0), COALESCE(pr.skills, ''),
+            COALESCE(pr.bio, ''), COALESCE(pr.photo_url, ''),
+            COALESCE(pr.verified, 0), COALESCE(AVG(rv.rating), 0), COUNT(rv.id)
+            FROM professionals p
+            LEFT JOIN professional_profiles pr ON pr.professional_id = p.id
+            LEFT JOIN professional_reviews rv ON rv.professional_id = p.id"""
+        params=()
+        if category != "All":
+            query += " WHERE p.category = ?"
+            params=(category,)
+        query += " GROUP BY p.id ORDER BY p.name"
+        profiles=conn.execute(query,params).fetchall()
+
+    if not profiles:
+        st.info("No professional profiles are available yet.")
+        return
+
+    for p in profiles:
+        pid,name,prof_category,experience,skills,bio,photo_url,verified,average,review_count=p
+        with st.container(border=True):
+            left,right=st.columns([1,3])
+            with left:
+                if photo_url.strip():
+                    st.image(photo_url.strip(), use_container_width=True)
+                else:
+                    st.markdown("## 🧰")
+            with right:
+                st.markdown(f"### {name}")
+                st.write(f"**Category:** {prof_category}")
+                st.write(f"**Experience:** {experience} year(s)")
+                st.write(f"**Skills:** {skills or 'Not added yet'}")
+                if bio: st.write(bio)
+                if verified: st.success("Fixora verified professional")
+                else: st.caption("Verification pending")
+                st.write(f"**Rating:** {average:.1f}/5 ⭐ · {review_count} rating(s)" if review_count else "**Rating:** No ratings yet")
+
+            with st.expander(f"Rate or review {name}"):
+                st.caption("Anyone can rate. A review is marked verified only if your phone number has a completed booking with this professional.")
+                with st.form(f"review_form_{pid}"):
+                    rating=st.select_slider("Your rating", options=[1,2,3,4,5], value=5,
+                        format_func=lambda x: "★"*x + f" ({x}/5)")
+                    review_text=st.text_area("Your review (optional)", placeholder="Share your experience...")
+                    submitted=st.form_submit_button("Submit rating")
+                if submitted:
+                    phone=st.session_state.customer_phone.strip()
+                    customer=st.session_state.customer_name.strip()
+                    with get_db() as conn:
+                        verified_booking=conn.execute("""SELECT 1 FROM bookings
+                            WHERE professional_id=? AND customer_phone=? AND status='Completed' LIMIT 1""",
+                            (pid,phone)).fetchone() is not None
+                        conn.execute("""INSERT INTO professional_reviews
+                            (professional_id,customer_name,customer_phone,rating,review,verified_booking)
+                            VALUES (?,?,?,?,?,?)""",
+                            (pid,customer,phone,int(rating),review_text.strip(),1 if verified_booking else 0))
+                    if verified_booking: st.success("Your verified review has been saved.")
+                    else: st.success("Your rating has been saved as an unverified customer rating.")
+                    st.rerun()
+
+            with get_db() as conn:
+                recent=conn.execute("""SELECT customer_name,rating,review,verified_booking,created_at
+                    FROM professional_reviews WHERE professional_id=? ORDER BY id DESC LIMIT 5""",(pid,)).fetchall()
+            if recent:
+                with st.expander("Read recent customer reviews"):
+                    for customer,rating_value,review_value,is_verified,created in recent:
+                        label=" · Verified booking" if is_verified else " · Unverified"
+                        st.markdown(f"**{customer}** · {'★'*rating_value}{'☆'*(5-rating_value)}{label}")
+                        if review_value: st.write(review_value)
+                        st.caption(created)
+                        st.divider()
+
+
 # ---------------- PROFESSIONAL INBOX ----------------
 
 def professional_inbox():
@@ -669,6 +775,31 @@ def professional_inbox():
                 )
             st.success("Professional contact number saved for WhatsApp and SMS.")
             st.rerun()
+
+    st.markdown("### Professional profile details")
+    with get_db() as conn:
+        profile = conn.execute("""SELECT experience_years, skills, bio, photo_url, verified
+            FROM professional_profiles WHERE professional_id = ?""", (selected[0],)).fetchone()
+    profile = profile or (0, "", "", "", 0)
+    with st.form(f"profile_form_{selected[0]}"):
+        experience_years = st.number_input("Years of experience", min_value=0, max_value=60, value=int(profile[0] or 0), step=1)
+        skills = st.text_input("Skills / specialisations", value=profile[1] or "", placeholder="Example: tap repair, pipe leakage, fan installation")
+        bio = st.text_area("Professional introduction", value=profile[2] or "", placeholder="Briefly describe experience and work...")
+        photo_url = st.text_input("Profile photo URL (optional)", value=profile[3] or "", placeholder="Paste a public image URL")
+        verified = st.checkbox("Mark as Fixora verified", value=bool(profile[4]))
+        save_profile = st.form_submit_button("Save professional profile")
+    if save_profile:
+        with get_db() as conn:
+            conn.execute("""INSERT INTO professional_profiles
+                (professional_id,experience_years,skills,bio,photo_url,verified)
+                VALUES (?,?,?,?,?,?) ON CONFLICT(professional_id) DO UPDATE SET
+                experience_years=excluded.experience_years, skills=excluded.skills,
+                bio=excluded.bio, photo_url=excluded.photo_url, verified=excluded.verified""",
+                (selected[0],int(experience_years),skills.strip(),bio.strip(),photo_url.strip(),1 if verified else 0))
+        st.success("Professional profile saved.")
+        st.rerun()
+
+    st.divider()
 
     with get_db() as conn:
         bookings = conn.execute("""
@@ -759,11 +890,11 @@ else:
 
         page = st.radio(
             "Navigation",
-            ["Home", "My bookings", "Professional inbox"],
-            index=["Home", "My bookings", "Professional inbox"].index(
+            ["Home", "My bookings", "Professionals", "Professional inbox"],
+            index=["Home", "My bookings", "Professionals", "Professional inbox"].index(
                 st.session_state.page
                 if st.session_state.page in
-                ["Home", "My bookings", "Professional inbox"]
+                ["Home", "My bookings", "Professionals", "Professional inbox"]
                 else "Home"
             )
         )
@@ -780,6 +911,8 @@ else:
         success_page()
     elif page == "My bookings":
         my_bookings()
+    elif page == "Professionals":
+        professionals_page()
     elif page == "Professional inbox":
         professional_inbox()
     else:
