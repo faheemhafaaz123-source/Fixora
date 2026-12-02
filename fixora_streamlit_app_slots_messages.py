@@ -705,10 +705,16 @@ def professionals_page():
         with st.container(border=True):
             left,right=st.columns([1,3])
             with left:
-                if photo_url.strip():
-                    st.image(photo_url.strip(), use_container_width=True)
+                photo_value = (photo_url or "").strip()
+                if photo_value.startswith(("https://", "http://")):
+                    try:
+                        st.image(photo_value, use_container_width=True)
+                    except Exception:
+                        st.markdown("## 🧰")
+                        st.caption("Profile photo URL could not be loaded")
                 else:
                     st.markdown("## 🧰")
+                    st.caption("Add a public https:// image URL to display a photo")
             with right:
                 st.markdown(f"### {name}")
                 st.write(f"**Category:** {prof_category}")
@@ -958,8 +964,15 @@ def customer_profile_page():
             st.success("Your customer profile has been saved.")
             st.rerun()
 
-    if current_photo:
-        st.image(current_photo, width=130)
+    # Render only public web URLs; never pass arbitrary local paths to st.image.
+    photo_value = (current_photo or "").strip()
+    if photo_value.startswith(("https://", "http://")):
+        try:
+            st.image(photo_value, width=130)
+        except Exception:
+            st.warning("The saved profile photo could not be displayed. Check the image URL or leave it blank.")
+    elif photo_value:
+        st.info("This is not a public image URL. Use an https:// image URL to display your profile photo.")
 
 # ---------------- MAIN APP ----------------
 
