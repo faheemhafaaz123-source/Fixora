@@ -35,6 +35,18 @@ def setup_database():
         """)
 
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS customer_profiles (
+                phone TEXT PRIMARY KEY,
+                full_name TEXT NOT NULL,
+                email TEXT DEFAULT '',
+                photo_url TEXT DEFAULT '',
+                address TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS bookings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 customer_name TEXT NOT NULL,
@@ -314,6 +326,15 @@ def login_page():
             elif not phone.isdigit() or len(phone) != 10:
                 st.error("Enter a valid 10-digit mobile number.")
             else:
+                with get_db() as conn:
+                    conn.execute("""
+                        INSERT INTO customer_profiles (phone, full_name)
+                        VALUES (?, ?)
+                        ON CONFLICT(phone) DO UPDATE SET
+                            full_name = excluded.full_name,
+                            updated_at = CURRENT_TIMESTAMP
+                    """, (phone, name.strip()))
+
                 st.session_state.customer_name = name.strip()
                 st.session_state.customer_phone = phone
                 st.session_state.logged_in = True
@@ -878,6 +899,68 @@ def professional_inbox():
                 st.success("Booking status updated.")
                 st.rerun()
 
+
+
+# ---------------- CUSTOMER ACCOUNT PROFILE ----------------
+
+def customer_profile_page():
+    st.subheader("👤 My Fixora Profile")
+    st.caption("Manage the details saved to your customer account.")
+
+    phone = str(st.session_state.get("customer_phone", "")).strip()
+    with get_db() as conn:
+        profile = conn.execute("""
+            SELECT full_name, email, photo_url, address
+            FROM customer_profiles
+            WHERE phone = ?
+        """, (phone,)).fetchone()
+
+    if profile:
+        current_name, current_email, current_photo, current_address = profile
+    else:
+        current_name = st.session_state.get("customer_name", "")
+        current_email, current_photo, current_address = "", "", ""
+
+    with st.form("customer_profile_form"):
+        full_name = st.text_input("Full name", value=current_name)
+        email = st.text_input("Email address", value=current_email)
+        photo_url = st.text_input(
+            "Profile photo URL",
+            value=current_photo,
+            help="Paste a publicly accessible image URL. This is optional."
+        )
+        address = st.text_area(
+            "Default home address",
+            value=current_address,
+            help="You can still enter a different address when making a booking."
+        )
+        st.text_input("Registered mobile number", value=phone, disabled=True)
+        save = st.form_submit_button("Save my profile", use_container_width=True)
+
+    if save:
+        if not full_name.strip():
+            st.error("Please enter your name.")
+        else:
+            with get_db() as conn:
+                conn.execute("""
+                    INSERT INTO customer_profiles
+                    (phone, full_name, email, photo_url, address)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(phone) DO UPDATE SET
+                        full_name=excluded.full_name,
+                        email=excluded.email,
+                        photo_url=excluded.photo_url,
+                        address=excluded.address,
+                        updated_at=CURRENT_TIMESTAMP
+                """, (phone, full_name.strip(), email.strip(),
+                      photo_url.strip(), address.strip()))
+            st.session_state.customer_name = full_name.strip()
+            st.success("Your customer profile has been saved.")
+            st.rerun()
+
+    if current_photo:
+        st.image(current_photo, width=130)
+
 # ---------------- MAIN APP ----------------
 
 if not st.session_state.logged_in:
@@ -890,11 +973,11 @@ else:
 
         page = st.radio(
             "Navigation",
-            ["Home", "My bookings", "Professionals", "Professional inbox"],
-            index=["Home", "My bookings", "Professionals", "Professional inbox"].index(
+            ["Home", "My bookings", "My profile", "Professionals", "Professional inbox"],
+            index=["Home", "My bookings", "My profile", "Professionals", "Professional inbox"].index(
                 st.session_state.page
                 if st.session_state.page in
-                ["Home", "My bookings", "Professionals", "Professional inbox"]
+                ["Home", "My bookings", "My profile", "Professionals", "Professional inbox"]
                 else "Home"
             )
         )
@@ -911,6 +994,8 @@ else:
         success_page()
     elif page == "My bookings":
         my_bookings()
+    elif page == "My profile":
+        customer_profile_page()
     elif page == "Professionals":
         professionals_page()
     elif page == "Professional inbox":
